@@ -83,7 +83,6 @@ def load_fusion() -> FusionEncoder:
 
     state_dict = torch.load(fusion_checkpoint_path, map_location="cpu")
     first_w = state_dict.get("mlp.0.weight")
-    first_b = state_dict.get("mlp.0.bias")
     last_w = state_dict.get("mlp.6.weight")
     if first_w is None or last_w is None:
         raise RuntimeError("Unexpected fusion checkpoint format: missing mlp weights.")
@@ -97,13 +96,11 @@ def load_fusion() -> FusionEncoder:
     actual_in_dim = first_w.shape[1]
 
     if actual_in_dim != expected_in_dim:
-        print(f"Warning: Fusion model has in_dim={actual_in_dim}, expected {expected_in_dim}")
-        print(f"Trimming first layer weights from {first_w.shape} to ({hidden}, {expected_in_dim})")
-        # Обрезаем веса и bias до нужной размерности
-        state_dict["mlp.0.weight"] = first_w[:, :expected_in_dim].clone()
-        if first_b is not None:
-            state_dict["mlp.0.bias"] = first_b.clone()  # bias не меняется
-        actual_in_dim = expected_in_dim
+        raise ValueError(
+            f"Fusion checkpoint input dimension mismatch: expected {expected_in_dim} "
+            f"(CLAP 512 + bi-encoder 1024), got {actual_in_dim} "
+            f"(mlp.0.weight shape {tuple(first_w.shape)})."
+        )
 
     fusion_model = FusionEncoder(in_dim=actual_in_dim, fused_dim=fused_dim, hidden=hidden, p_drop=0.0)
     fusion_model.load_state_dict(state_dict)

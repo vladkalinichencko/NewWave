@@ -1060,11 +1060,15 @@ def train_model(
 
     def run_eval_cycle(eval_indices: List[int]) -> Metrics:
         nonlocal best_metrics, global_step
-        fixed_eval_indices = [JAMENDO_TOTAL_SHARDS - 1] if JAMENDO_TOTAL_SHARDS > 0 else []
-        if not fixed_eval_indices:
+        active_eval_indices = [idx for idx in eval_indices if 0 <= idx < JAMENDO_TOTAL_SHARDS]
+        if not active_eval_indices and song_eval_loader is None:
             return Metrics(0.0, 0.0)
         prev_state = _enter_eval_limits()
-        jamendo_metrics = _evaluate_jamendo_shards(model, processor, fixed_eval_indices, device)
+        jamendo_metrics = (
+            _evaluate_jamendo_shards(model, processor, active_eval_indices, device)
+            if active_eval_indices
+            else Metrics(0.0, 0.0)
+        )
         song_metrics = (
             evaluate(model, song_eval_loader, device, desc="Song-Describer eval")
             if song_eval_loader is not None
@@ -1077,7 +1081,7 @@ def train_model(
         mlflow.log_metric("song_describer_val_loss", song_metrics.loss, step=global_step)
         mlflow.log_metric("song_describer_val_accuracy", song_metrics.accuracy, step=global_step)
 
-        target_metrics = jamendo_metrics if fixed_eval_indices else song_metrics
+        target_metrics = jamendo_metrics if active_eval_indices else song_metrics
         if target_metrics.loss < best_metrics.loss:
             best_metrics = target_metrics
             save_checkpoint(model, processor, BEST_CHECKPOINT_DIR)

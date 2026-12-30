@@ -37,10 +37,21 @@ We will measure retrieval effectiveness using standard information retrieval met
 
 ### Intrinsic Retrieval Metrics
 
-- Recall@K (K = 5, 10, 20): proportion of relevant songs in top K > 70%
-- nDCG@K: normalized discounted cumulative gain > 70%
-- MRR (Mean Reciprocal Rank): average reciprocal rank of the first relevant song > 70%
-- Precision@K: proportion of retrieved songs in top K that are relevant > 70%
+- Recall@K (K = 1, 5, 10, 20): proportion of queries whose target track appears in the top K results (initial project target: > 70% at higher K).
+- nDCG@K: normalized discounted cumulative gain (planned; not yet computed in `train_fusion.ipynb`).
+- MRR (Mean Reciprocal Rank): average reciprocal rank of the target track.
+- Precision@K: proportion of top-K retrieved items that are relevant. Note: in single-relevant-track evaluation (one ground-truth track per query, as implemented in `train_fusion.ipynb`), Precision@K is upper-bounded by 1/K (at most 0.20 at K=5, 0.10 at K=10, and 0.05 at K=20), so a > 70% target is not meaningful for this setup.
+
+### Historical Results (Pre-Fix)
+
+The saved outputs in `train_fusion.ipynb` (MRR 0.2824, Recall@1 0.2030, Recall@5 0.3650, Recall@10 0.4491, Recall@20 0.5353, Precision@1 0.2030, Precision@5 0.0730, Precision@10 0.0449, Precision@20 0.0268) were produced **before** `build_dataset.py` was fixed to split by unique `track_id` instead of random rows. Those numbers must be treated as pre-fix until dataset splits are regenerated and training/evaluation are re-run.
+
+### Current Code State & Known Limitations
+
+- `vector_encoders.py` enforces an exact fusion input dimension of 1536 (CLAP 512 + bi-encoder 1024) and raises `ValueError` on mismatch instead of silently truncating checkpoint weights.
+- `build_dataset.py` now groups rows by `track_id` before splitting into train/val/test to prevent track leakage across splits.
+- `clap.py` evaluates on the `eval_indices` passed into `run_eval_cycle` rather than always evaluating the last shard.
+- `train_fusion.ipynb` uses `device.type == "cuda"` for AMP (`GradScaler` and `autocast`) and contains example environment paths (such as `/home/jovyan/persistent_volume/final_dataset`) that should be adjusted to your own data directory before running.
 
 ### Proxy Labels for Ground Truth
 
@@ -109,7 +120,7 @@ We merge the strongest ideas: LLM‑based query parsing → joint audio+lyrics m
 ## How to run the API locally (quick start)
 
 0. Get your Mac IP via a `ipconfig getifaddr en0` command and paste it to `New-Wave-Info.plist` file
-1. `cd "/Users/vladislavkalinichenko/VSCodeProjects/new wave/NewWave"`
+1. `cd "<path-to-NewWave>"`
 2. `source .venv/bin/activate && uvicorn api:app --host 0.0.0.0 --port 8888`
 3. (new terminal) `curl http://127.0.0.1:8888/health`
 

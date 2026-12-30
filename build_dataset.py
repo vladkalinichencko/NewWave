@@ -195,14 +195,32 @@ full_file = os.path.join(OUTPUT_DIR, 'full_dataset.json')
 with open(full_file, 'w', encoding='utf-8') as f:
     json.dump(final_dataset, f, ensure_ascii=False, indent=2)
 
-random.seed(42)
-random.shuffle(final_dataset)
-n = len(final_dataset)
-splits = {
-    'train': final_dataset[:int(n*0.8)],
-    'val':   final_dataset[int(n*0.8):int(n*0.9)],
-    'test':  final_dataset[int(n*0.9):],
-}
+def split_by_track_id(dataset, train_ratio=0.8, val_ratio=0.1, seed=42):
+    """Split rows into train/val/test without leaking track_id across splits."""
+    groups = defaultdict(list)
+    for item in dataset:
+        groups[item['track_id']].append(item)
+
+    unique_ids = sorted(groups.keys())
+    rng = random.Random(seed)
+    rng.shuffle(unique_ids)
+
+    n_tracks = len(unique_ids)
+    train_end = int(n_tracks * train_ratio)
+    val_end = int(n_tracks * (train_ratio + val_ratio))
+
+    split_ids = {
+        'train': unique_ids[:train_end],
+        'val': unique_ids[train_end:val_end],
+        'test': unique_ids[val_end:],
+    }
+    return {
+        name: [item for tid in tids for item in groups[tid]]
+        for name, tids in split_ids.items()
+    }
+
+
+splits = split_by_track_id(final_dataset, train_ratio=0.8, val_ratio=0.1, seed=42)
 for name, split in splits.items():
     with open(os.path.join(OUTPUT_DIR, f"{name}.json"), "w", encoding="utf-8") as f:
         json.dump(split, f, ensure_ascii=False, indent=2)
@@ -211,8 +229,9 @@ print("\n" + "="*70)
 print("✅ DATASET READY!")
 print("="*70)
 print(f"\n📊 Statistics:")
-print(f"  Total tracks: {len(final_dataset)}")
-print(f"  Train: {len(splits['train'])}")
-print(f"  Val:   {len(splits['val'])}")
-print(f"  Test:  {len(splits['test'])}")
+print(f"  Total rows: {len(final_dataset)} (unique track_ids: {len({item['track_id'] for item in final_dataset})})")
+for name in ('train', 'val', 'test'):
+    split = splits[name]
+    unique_count = len({item['track_id'] for item in split})
+    print(f"  {name.capitalize() + ':':<6} {len(split)} rows ({unique_count} unique track_ids)")
 print(f"\n📁 Saved to: {OUTPUT_DIR}")
